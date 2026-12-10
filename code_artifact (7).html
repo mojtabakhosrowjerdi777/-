@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>بازی ریاضی انگشتی | جمع اعداد تا ۱۰</title>
+    
+    <!-- فونت زیبای فارسی وزیرمتن -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;900&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- کتابخانه‌های MediaPipe Hands برای تشخیص دقیق انگشتان دو دست -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <!-- کتابخانه کنفتی برای جشن گرفتن پاسخ درست -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Vazirmatn', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f3e8ff 50%, #fef3c7 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* آینه‌ای کردن تصویر دوربین و بوم طراحی */
+        .mirror-view {
+            transform: scaleX(-1);
+        }
+
+        /* انیمیشن‌های نرم و کودکانه */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.7); opacity: 0; }
+            70% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
+            50% { box-shadow: 0 0 0 14px rgba(34, 197, 94, 0); }
+        }
+        .pulse-success {
+            animation: pulseGlow 1.5s infinite;
+        }
+
+        /* استایل نوار پیشرفت دایره‌ای یا خطی */
+        .progress-transition {
+            transition: width 0.1s linear;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col justify-between min-h-screen p-2 sm:p-4 md:p-6">
+
+    <!-- هدر بازی: امتیاز، مرحله و دکمه‌های کمکی -->
+    <header class="w-full max-w-5xl mx-auto bg-white/85 backdrop-blur-md rounded-3xl shadow-lg border border-white/60 p-3 sm:p-4 mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 sm:gap-3">
+            <div class="w-11 h-11 sm:w-12 sm:h-12 bg-gradient-to-tr from-indigo-500 to-purple-500 rounded-2xl flex items-center justify-center text-white text-2xl shadow-md">
+                🖐️
+            </div>
+            <div>
+                <h1 class="text-base sm:text-xl font-black text-indigo-950 leading-tight">ریاضی با انگشت‌ها</h1>
+                <p class="text-xs sm:text-sm text-slate-500 font-medium">جمع اعداد تا ۱۰ با دوربین</p>
+            </div>
+        </div>
+
+        <!-- آمار مرحله و امتیاز -->
+        <div class="flex items-center gap-2 sm:gap-4">
+            <div class="bg-amber-100/90 border border-amber-200 px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-1.5 shadow-sm">
+                <span class="text-lg sm:text-xl">⭐</span>
+                <div class="text-right">
+                    <span class="block text-[10px] sm:text-xs text-amber-700 font-bold">امتیاز</span>
+                    <span id="scoreDisplay" class="text-sm sm:text-lg font-black text-amber-900">۰</span>
+                </div>
+            </div>
+
+            <div class="bg-sky-100/90 border border-sky-200 px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-1.5 shadow-sm">
+                <span class="text-lg sm:text-xl">🏆</span>
+                <div class="text-right">
+                    <span class="block text-[10px] sm:text-xs text-sky-700 font-bold">مرحله</span>
+                    <span id="levelDisplay" class="text-sm sm:text-lg font-black text-sky-900">۱</span>
+                </div>
+            </div>
+
+            <!-- دکمه صدا -->
+            <button id="soundToggleBtn" title="قطع/وصل صدا" class="p-2.5 sm:p-3 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-2xl text-slate-700 transition shadow-sm">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- بخش اصلی بازی -->
+    <main class="w-full max-w-5xl mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        
+        <!-- ستون سوال و وضعیت پاسخ (در موبایل بالا، در دسکتاپ سمت راست) -->
+        <section class="lg:col-span-5 flex flex-col justify-between bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-white p-4 sm:p-6 gap-4">
+            
+            <!-- کارت سوال ریاضی -->
+            <div class="text-center">
+                <div class="inline-flex items-center gap-1.5 bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full text-xs sm:text-sm font-bold mb-3">
+                    <span>✨</span>
+                    <span>حاصل جمع را با انگشتانت نشان بده!</span>
+                </div>
+
+                <div id="questionCard" class="bg-gradient-to-b from-indigo-600 to-violet-700 text-white rounded-3xl p-5 sm:p-7 shadow-lg relative overflow-hidden">
+                    <!-- دایره‌های تزئینی پس‌زمینه -->
+                    <div class="absolute -top-6 -right-6 w-24 h-24 bg-white/10 rounded-full"></div>
+                    <div class="absolute -bottom-8 -left-8 w-28 h-28 bg-white/10 rounded-full"></div>
+
+                    <div dir="ltr" class="relative z-10 flex items-center justify-center gap-3 sm:gap-4 text-4xl sm:text-6xl font-black tracking-wide">
+                        <span id="num1Display" class="bg-white/20 backdrop-blur-sm px-4 py-2 rounded-2xl min-w-[64px] sm:min-w-[80px] text-center shadow-inner">۳</span>
+                        <span class="text-amber-300">+</span>
+                        <span id="num2Display" class="bg-white/20 backdrop-blur-sm px-4 py-2 rounded-2xl min-w-[64px] sm:min-w-[80px] text-center shadow-inner">۴</span>
+                        <span class="text-amber-300">=</span>
+                        <span id="answerBox" class="bg-amber-400 text-indigo-950 px-4 py-2 rounded-2xl min-w-[68px] sm:min-w-[84px] text-center shadow-md transition-all">؟</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- نمایش زنده شمارش انگشتان دست چپ، راست و مجموع -->
+            <div class="bg-slate-50 border border-slate-200/80 rounded-3xl p-4 space-y-3">
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <!-- دست راست -->
+                    <div class="bg-white p-2.5 sm:p-3 rounded-2xl shadow-sm border border-slate-100">
+                        <div class="text-xs text-slate-400 font-bold mb-1">دست راست ✋</div>
+                        <div id="rightHandCount" class="text-2xl sm:text-3xl font-black text-rose-500">۰</div>
+                    </div>
+
+                    <!-- مجموع کل -->
+                    <div id="totalBox" class="bg-indigo-50 p-2.5 sm:p-3 rounded-2xl shadow-sm border-2 border-indigo-200 transition-colors">
+                        <div class="text-xs text-indigo-700 font-bold mb-1">مجموع کل 👐</div>
+                        <div id="totalFingersCount" class="text-3xl sm:text-4xl font-black text-indigo-700">۰</div>
+                    </div>
+
+                    <!-- دست چپ -->
+                    <div class="bg-white p-2.5 sm:p-3 rounded-2xl shadow-sm border border-slate-100">
+                        <div class="text-xs text-slate-400 font-bold mb-1">🤚 دست چپ</div>
+                        <div id="leftHandCount" class="text-2xl sm:text-3xl font-black text-emerald-500">۰</div>
+                    </div>
+                </div>
+
+                <!-- نوار تایید پاسخ (نگه داشتن دست به مدت ۱.۵ ثانیه) -->
+                <div class="pt-1">
+                    <div class="flex justify-between items-center text-xs font-bold mb-1.5 px-1">
+                        <span id="statusHintText" class="text-slate-600">انگشتان خود را مقابل دوربین بگیرید...</span>
+                        <span id="holdPercentText" class="text-emerald-600 font-black">۰٪</span>
+                    </div>
+                    <div class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden p-0.5">
+                        <div id="holdProgressBar" class="h-full bg-gradient-to-l from-emerald-400 to-green-600 rounded-full progress-transition" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- دکمه‌های کنترل سوال و دانلود -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button id="skipQuestionBtn" class="flex-1 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold py-3 px-4 rounded-2xl text-sm transition flex items-center justify-center gap-1.5">
+                    <span>🔄</span>
+                    <span>سوال بعدی</span>
+                </button>
+                <button id="downloadHtmlBtn" class="bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 font-bold py-3 px-4 rounded-2xl text-sm transition flex items-center justify-center gap-1.5" title="دانلود فایل بازی روی دستگاه">
+                    <span>📥</span>
+                    <span>دانلود بازی</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- ستون نمایش دوربین و اسکلت دست‌ها -->
+        <section class="lg:col-span-7 relative bg-slate-900 rounded-3xl shadow-xl overflow-hidden border-4 border-white min-h-[320px] sm:min-h-[420px] flex items-center justify-center">
+            
+            <!-- المان ویدیو مخفی یا پس‌زمینه -->
+            <video id="inputVideo" class="hidden" playsinline autoplay muted></video>
+            
+            <!-- بوم اصلی که تصویر آینه‌ای دوربین و خطوط دست روی آن رسم می‌شود -->
+            <canvas id="outputCanvas" class="w-full h-full object-cover mirror-view block"></canvas>
+
+            <!-- نشانگر وضعیت تشخیص دست در گوشه تصویر -->
+            <div id="cameraBadge" class="hidden absolute top-3 right-3 bg-black/60 backdrop-blur-md text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 z-10">
+                <span id="handDetectDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="handDetectLabel">در جستجوی دست‌ها...</span>
+            </div>
+
+            <!-- پیام تشویقی بزرگ روی صفحه هنگام پاسخ درست -->
+            <div id="successOverlay" class="hidden absolute inset-0 bg-emerald-600/80 backdrop-blur-sm z-20 flex flex-col items-center justify-center text-white p-6 text-center">
+                <div class="text-6xl sm:text-7xl mb-3 animate-bounce">🎉</div>
+                <h2 id="praiseTitle" class="text-3xl sm:text-4xl font-black mb-2">آفرین! عالی بود!</h2>
+                <p id="praiseSubtitle" class="text-lg sm:text-xl font-bold text-emerald-100">۳ + ۴ = ۷ کاملاً درسته!</p>
+            </div>
+
+            <!-- صفحه شروع / راهنمای دسترسی به دوربین -->
+            <div id="startOverlay" class="absolute inset-0 bg-gradient-to-br from-indigo-950/95 via-slate-900/95 to-purple-950/95 backdrop-blur-md z-30 flex flex-col items-center justify-center text-white p-6 text-center">
+                <div class="w-20 h-20 bg-white/10 rounded-3xl flex items-center justify-center text-5xl mb-4 animate-float border border-white/20 shadow-xl">
+                    📷
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-black mb-2">آماده‌ای با دست‌هات حساب کنی؟</h2>
+                <p class="text-slate-300 text-sm sm:text-base max-w-md mb-6 leading-relaxed">
+                    برای شروع بازی، دوربین را روشن کن و به اندازه حاصل جمع، انگشت‌های یک دست یا دو دستت را جلوی دوربین باز کن!
+                </p>
+
+                <!-- نمایش خطای دوربین در صورت وجود -->
+                <div id="errorBox" class="hidden bg-rose-500/20 border border-rose-400 text-rose-100 px-4 py-3 rounded-2xl text-xs sm:text-sm mb-4 max-w-md">
+                    <p id="errorMessage" class="font-bold"></p>
+                </div>
+
+                <button id="startCameraBtn" class="bg-gradient-to-r from-emerald-400 to-green-500 hover:from-emerald-500 hover:to-green-600 active:scale-95 text-slate-950 font-black text-base sm:text-lg px-8 py-4 rounded-2xl shadow-lg shadow-emerald-500/30 transition flex items-center gap-2.5 cursor-pointer">
+                    <span>🚀</span>
+                    <span id="startBtnText">روشن کردن دوربین و شروع بازی</span>
+                </button>
+                
+                <div id="loadingSpinner" class="hidden mt-4 flex items-center gap-2 text-amber-300 text-sm font-bold">
+                    <svg class="animate-spin h-5 w-5 text-amber-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>در حال آماده‌سازی هوش مصنوعی تشخیص دست...</span>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- فوتر راهنمای کوتاه -->
+    <footer class="w-full max-w-5xl mx-auto mt-3 text-center text-xs text-slate-500 font-medium">
+        نکته: برای بهترین تشخیص، دست‌های خود را در محیطی با نور مناسب و با فاصله حدود ۴۰ تا ۶۰ سانتی‌متر مقابل دوربین نگه دارید.
+    </footer>
+
+    <script>
+        /**
+         * تبدیل اعداد انگلیسی به فارسی برای نمایش زیبا و بومی
+         */
+        function toPersianDigits(num) {
+            const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+            return num.toString().replace(/\d/g, (d) => persianDigits[d]);
+        }
+
+        /**
+         * سیستم تولید افکت‌های صوتی شاد با Web Audio API (بدون نیاز به فایل خارجی)
+         */
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playTick(progress) {
+                if (!this.enabled) return;
+                try {
+                    this.init();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    // افزایش زیر و بمی صدا متناسب با پیشرفت نوار تایید
+                    osc.frequency.setValueAtTime(400 + (progress * 400), this.ctx.currentTime);
+                    gain.gain.setValueAtTime(0.05, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.08);
+                } catch (e) {}
+            }
+
+            playSuccess() {
+                if (!this.enabled) return;
+                try {
+                    this.init();
+                    const notes = [523.25, 659.25, 783.99, 1046.50]; // آکورد شاد دو ماژور
+                    notes.forEach((freq, index) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        const startTime = this.ctx.currentTime + (index * 0.09);
+                        osc.frequency.setValueAtTime(freq, startTime);
+                        gain.gain.setValueAtTime(0.18, startTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.45);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(startTime);
+                        osc.stop(startTime + 0.45);
+                    });
+                } catch (e) {}
+            }
+        }
+
+        const sounds = new SoundEffects();
+
+        /**
+         * وضعیت و متغیرهای اصلی بازی
+         */
+        const gameState = {
+            score: 0,
+            level: 1,
+            num1: 2,
+            num2: 3,
+            targetSum: 5,
+            lastQuestionKey: '',
+            isCelebrating: false,
+            holdStartTime: null,
+            holdDurationMs: 1400, // ۱.۴ ثانیه ثابت نگه داشتن جواب برای تایید
+            lastTickPercent: 0,
+            isCameraRunning: false
+        };
+
+        const praiseMessages = [
+            "آفرین! فوق‌العاده بود!",
+            "هورا! کاملاً درسته!",
+            "چه باهوشی! باریکلا!",
+            "عالی شمردی قهرمان!",
+            "بی‌نظیر بود! مرحله بعدی!"
+        ];
+
+        // ارجاع به المان‌های DOM
+        const videoElement = document.getElementById('inputVideo');
+        const canvasElement = document.getElementById('outputCanvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const num1Display = document.getElementById('num1Display');
+        const num2Display = document.getElementById('num2Display');
+        const answerBox = document.getElementById('answerBox');
+        const questionCard = document.getElementById('questionCard');
+
+        const rightHandCountEl = document.getElementById('rightHandCount');
+        const leftHandCountEl = document.getElementById('leftHandCount');
+        const totalFingersCountEl = document.getElementById('totalFingersCount');
+        const totalBox = document.getElementById('totalBox');
+
+        const statusHintText = document.getElementById('statusHintText');
+        const holdPercentText = document.getElementById('holdPercentText');
+        const holdProgressBar = document.getElementById('holdProgressBar');
+
+        const startOverlay = document.getElementById('startOverlay');
+        const startCameraBtn = document.getElementById('startCameraBtn');
+        const startBtnText = document.getElementById('startBtnText');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const errorBox = document.getElementById('errorBox');
+        const errorMessage = document.getElementById('errorMessage');
+
+        const successOverlay = document.getElementById('successOverlay');
+        const praiseTitle = document.getElementById('praiseTitle');
+        const praiseSubtitle = document.getElementById('praiseSubtitle');
+
+        const cameraBadge = document.getElementById('cameraBadge');
+        const handDetectDot = document.getElementById('handDetectDot');
+        const handDetectLabel = document.getElementById('handDetectLabel');
+
+        /**
+         * تولید سوال جدید جمع دو عدد به طوری که حاصل جمع بین ۱ تا ۱۰ باشد
+         * و با سوال قبلی تکراری نباشد.
+         */
+        function generateNewQuestion() {
+            let n1, n2, sum, key;
+            let attempts = 0;
+
+            do {
+                // انتخاب حاصل جمع بین 1 تا 10 (برای تنوع بالا و استفاده از یک یا دو دست)
+                // در مراحل بالاتر احتمال اعداد بزرگتر (۶ تا ۱۰) را بیشتر می‌کنیم
+                if (gameState.level <= 2) {
+                    sum = Math.floor(Math.random() * 5) + 1; // ۱ تا ۵
+                } else {
+                    sum = Math.floor(Math.random() * 10) + 1; // ۱ تا ۱۰
+                }
+
+                n1 = Math.floor(Math.random() * (sum + 1)); // از 0 تا sum
+                n2 = sum - n1;
+                key = `${n1}+${n2}`;
+                attempts++;
+            } while (key === gameState.lastQuestionKey && attempts < 15);
+
+            gameState.num1 = n1;
+            gameState.num2 = n2;
+            gameState.targetSum = sum;
+            gameState.lastQuestionKey = key;
+            gameState.holdStartTime = null;
+            gameState.lastTickPercent = 0;
+
+            // بروزرسانی رابط کاربری
+            num1Display.textContent = toPersianDigits(n1);
+            num2Display.textContent = toPersianDigits(n2);
+            answerBox.textContent = '؟';
+            answerBox.className = 'bg-amber-400 text-indigo-950 px-4 py-2 rounded-2xl min-w-[68px] sm:min-w-[84px] text-center shadow-md transition-all';
+            
+            questionCard.classList.remove('animate-pop');
+            void questionCard.offsetWidth; // ریست انیمیشن
+            questionCard.classList.add('animate-pop');
+
+            resetProgressBar();
+        }
+
+        function resetProgressBar() {
+            holdProgressBar.style.width = '0%';
+            holdPercentText.textContent = '۰٪';
+        }
+
+        /**
+         * محاسبه دقیق تعداد انگشتان باز شده در یک دست بر اساس نقاط کلیدی MediaPipe
+         * @param {Array} landmarks - ۲۱ نقطه کلیدی دست
+         * @param {String} handednessLabel - 'Left' یا 'Right'
+         * @returns {Number} تعداد انگشتان باز (۰ تا ۵)
+         */
+        function countOpenFingers(landmarks, handednessLabel) {
+            let count = 0;
+
+            // ۱. بررسی ۴ انگشت اصلی (اشاره، میانی، انگشتری، کوچک)
+            // اگر نوک انگشت (Tip) بالاتر از مفصل میانی (PIP) باشد (مقدار Y کمتر باشد)، انگشت باز است.
+            const fingerTips = [8, 12, 16, 20];
+            const fingerPips = [6, 10, 14, 18];
+
+            for (let i = 0; i < 4; i++) {
+                if (landmarks[fingerTips[i]].y < landmarks[fingerPips[i]].y) {
+                    count++;
+                }
+            }
+
+            // ۲. بررسی انگشت شست (Thumb)
+            // تشخیص باز بودن شست با مقایسه فاصله افقی نوک شست (4) تا بند پایه انگشت کوچک (17)
+            // نسبت به مفصل شست (2) تا بند پایه انگشت کوچک (17) - این روش برای کف دست و پشت دست و چرخش‌ها بسیار دقیق است!
+            const thumbTip = landmarks[4];
+            const thumbIp = landmarks[3];
+            const thumbMcp = landmarks[2];
+            const pinkyMcp = landmarks[17];
+
+            const distTipToPinky = Math.hypot(thumbTip.x - pinkyMcp.x, thumbTip.y - pinkyMcp.y);
+            const distMcpToPinky = Math.hypot(thumbMcp.x - pinkyMcp.x, thumbMcp.y - pinkyMcp.y);
+            const distIpToPinky = Math.hypot(thumbIp.x - pinkyMcp.x, thumbIp.y - pinkyMcp.y);
+
+            if (distTipToPinky > distMcpToPinky * 1.15 && distTipToPinky > distIpToPinky) {
+                count++;
+            }
+
+            return count;
+        }
+
+        /**
+         * پردازش نتایج فریم به فریم تشخیص دست
+         */
+        function onHandsResults(results) {
+            // تنظیم ابعاد بوم متناسب با ویدیو
+            if (videoElement.videoWidth && videoElement.videoHeight) {
+                if (canvasElement.width !== videoElement.videoWidth || canvasElement.height !== videoElement.videoHeight) {
+                    canvasElement.width = videoElement.videoWidth;
+                    canvasElement.height = videoElement.videoHeight;
+                }
+            }
+
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            // رسم تصویر دوربین روی بوم
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            let rightFingers = 0;
+            let leftFingers = 0;
+            let handsDetected = 0;
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                handsDetected = results.multiHandLandmarks.length;
+
+                for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+                    const landmarks = results.multiHandLandmarks[i];
+                    // نکته: چون تصویر آینه‌ای نمایش داده می‌شود، برچسب Left در دوربین سلفی در واقع دست راست کاربر است
+                    const rawLabel = results.multiHandedness[i].label;
+                    const userHandSide = rawLabel === 'Left' ? 'Right' : 'Left';
+
+                    const openCount = countOpenFingers(landmarks, rawLabel);
+
+                    if (userHandSide === 'Right') {
+                        rightFingers += openCount;
+                    } else {
+                        leftFingers += openCount;
+                    }
+
+                    // رسم خطوط اسکلت دست با رنگ‌های جذاب
+                    const lineColor = userHandSide === 'Right' ? '#f43f5e' : '#10b981';
+                    drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {
+                        color: lineColor,
+                        lineWidth: 4
+                    });
+                    drawLandmarks(canvasCtx, landmarks, {
+                        color: '#ffffff',
+                        fillColor: lineColor,
+                        lineWidth: 2,
+                        radius: 5
+                    });
+                }
+            }
+
+            canvasCtx.restore();
+
+            // بروزرسانی وضعیت تشخیص در گوشه تصویر
+            if (handsDetected > 0) {
+                handDetectDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                handDetectLabel.textContent = `${toPersianDigits(handsDetected)} دست شناسایی شد`;
+            } else {
+                handDetectDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+                handDetectLabel.textContent = 'دست‌ها را مقابل دوربین بیاورید';
+            }
+
+            // بروزرسانی اعداد روی صفحه
+            const totalFingers = rightFingers + leftFingers;
+            rightHandCountEl.textContent = toPersianDigits(rightFingers);
+            leftHandCountEl.textContent = toPersianDigits(leftFingers);
+            totalFingersCountEl.textContent = toPersianDigits(totalFingers);
+
+            // بررسی منطق پاسخ بازی
+            evaluatePlayerAnswer(totalFingers, handsDetected);
+        }
+
+        /**
+         * ارزیابی پاسخ بازیکن و مدیریت تایمر نگه‌داشتن دست
+         */
+        function evaluatePlayerAnswer(totalFingers, handsDetected) {
+            if (gameState.isCelebrating) return;
+
+            if (handsDetected === 0) {
+                gameState.holdStartTime = null;
+                resetProgressBar();
+                totalBox.className = 'bg-indigo-50 p-2.5 sm:p-3 rounded-2xl shadow-sm border-2 border-indigo-200 transition-colors';
+                statusHintText.textContent = 'دست‌های خود را جلوی دوربین باز کنید...';
+                statusHintText.className = 'text-slate-600';
+                return;
+            }
+
+            if (totalFingers === gameState.targetSum) {
+                // پاسخ درست است! شروع یا ادامه تایمر نگه‌داشتن
+                totalBox.className = 'bg-emerald-100 p-2.5 sm:p-3 rounded-2xl shadow-md border-2 border-emerald-500 transition-colors';
+                statusHintText.textContent = 'عالیه! دستت رو ثابت نگه دار...';
+                statusHintText.className = 'text-emerald-700 font-black';
+
+                if (!gameState.holdStartTime) {
+                    gameState.holdStartTime = performance.now();
+                    gameState.lastTickPercent = 0;
+                }
+
+                const elapsed = performance.now() - gameState.holdStartTime;
+                const progress = Math.min(elapsed / gameState.holdDurationMs, 1);
+                const percent = Math.round(progress * 100);
+
+                holdProgressBar.style.width = `${percent}%`;
+                holdPercentText.textContent = `${toPersianDigits(percent)}٪`;
+
+                // پخش صدای تیک ملایم هر ۲۵ درصد
+                if (percent - gameState.lastTickPercent >= 25 && percent < 100) {
+                    gameState.lastTickPercent = percent;
+                    sounds.playTick(progress);
+                }
+
+                // تکمیل زمان نگه‌داشتن -> تایید نهایی پاسخ!
+                if (progress >= 1) {
+                    handleCorrectAnswer();
+                }
+            } else {
+                // تعداد انگشتان با جواب برابر نیست
+                gameState.holdStartTime = null;
+                resetProgressBar();
+                totalBox.className = 'bg-amber-50 p-2.5 sm:p-3 rounded-2xl shadow-sm border-2 border-amber-300 transition-colors';
+                
+                if (totalFingers < gameState.targetSum) {
+                    statusHintText.textContent = `الان ${toPersianDigits(totalFingers)} تا بازه، کمی بیشتر باز کن!`;
+                } else {
+                    statusHintText.textContent = `الان ${toPersianDigits(totalFingers)} تا بازه، کمی کمترش کن!`;
+                }
+                statusHintText.className = 'text-amber-700 font-bold';
+            }
+        }
+
+        /**
+         * اجرای جشن، افزایش امتیاز و رفتن به مرحله بعدی پس از پاسخ درست
+         */
+        function handleCorrectAnswer() {
+            gameState.isCelebrating = true;
+            sounds.playSuccess();
+
+            // افزایش امتیاز و مرحله
+            gameState.score += 10;
+            gameState.level += 1;
+            scoreDisplay.textContent = toPersianDigits(gameState.score);
+            levelDisplay.textContent = toPersianDigits(gameState.level);
+
+            // نمایش عدد جواب در کادر سوال
+            answerBox.textContent = toPersianDigits(gameState.targetSum);
+            answerBox.className = 'bg-emerald-400 text-slate-950 px-4 py-2 rounded-2xl min-w-[68px] sm:min-w-[84px] text-center shadow-lg scale-110 transition-all';
+
+            // نمایش پیام تشویقی
+            const randomPraise = praiseMessages[Math.floor(Math.random() * praiseMessages.length)];
+            praiseTitle.textContent = randomPraise;
+            praiseSubtitle.textContent = `${toPersianDigits(gameState.num1)} + ${toPersianDigits(gameState.num2)} = ${toPersianDigits(gameState.targetSum)} کاملاً درسته!`;
+            successOverlay.classList.remove('hidden');
+
+            // پرتاب کاغذ رنگی (Confetti)
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 75,
+                    spread: 70,
+                    origin: { y: 0.6 }
+                });
+            }
+
+            // رفتن به سوال بعدی بعد از ۲.۲ ثانیه
+            setTimeout(() => {
+                successOverlay.classList.add('hidden');
+                gameState.isCelebrating = false;
+                generateNewQuestion();
+            }, 2200);
+        }
+
+        /**
+         * راه‌اندازی دوربین و مدل MediaPipe Hands
+         */
+        async function startCameraAndModel() {
+            try {
+                errorBox.classList.add('hidden');
+                startCameraBtn.disabled = true;
+                startBtnText.textContent = 'در حال اتصال...';
+                loadingSpinner.classList.remove('hidden');
+
+                // فعال‌سازی صدا با تعامل کاربر
+                sounds.init();
+
+                // بررسی پشتیبانی مرورگر از دوربین
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error('مرورگر شما از دسترسی به دوربین پشتیبانی نمی‌کند یا صفحه در بستر امن (HTTPS) باز نشده است.');
+                }
+
+                // درخواست دسترسی به دوربین جلو (سلفی موبایل یا وب‌کم لپ‌تاپ)
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: 'user',
+                        width: { ideal: 640 },
+                        height: { ideal: 480 }
+                    },
+                    audio: false
+                });
+
+                videoElement.srcObject = stream;
+                await new Promise((resolve) => {
+                    videoElement.onloadedmetadata = () => {
+                        videoElement.play();
+                        resolve();
+                    };
+                });
+
+                // تنظیم مدل تشخیص دست MediaPipe
+                const hands = new Hands({
+                    locateFile: (file) => {
+                        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                    }
+                });
+
+                hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.65,
+                    minTrackingConfidence: 0.6
+                });
+
+                hands.onResults(onHandsResults);
+
+                // حلقه پردازش فریم‌های دوربین با requestAnimationFrame برای سازگاری کامل با موبایل و دسکتاپ
+                gameState.isCameraRunning = true;
+                
+                async function processVideoFrame() {
+                    if (!gameState.isCameraRunning) return;
+                    if (videoElement.readyState >= 2) {
+                        await hands.send({ image: videoElement });
+                    }
+                    requestAnimationFrame(processVideoFrame);
+                }
+
+                // مخفی کردن صفحه شروع و نمایش دوربین
+                startOverlay.classList.add('hidden');
+                cameraBadge.classList.remove('hidden');
+                generateNewQuestion();
+                processVideoFrame();
+
+            } catch (err) {
+                console.error('Camera Error:', err);
+                startCameraBtn.disabled = false;
+                startBtnText.textContent = 'تلاش مجدد برای روشن کردن دوربین';
+                loadingSpinner.classList.add('hidden');
+                
+                let friendlyMsg = 'خطا در دسترسی به دوربین! لطفاً اجازه دسترسی (Permission) را در مرورگر تایید کنید.';
+                if (err.name === 'NotAllowedError') {
+                    friendlyMsg = 'دسترسی به دوربین مسدود شده است. لطفاً از نوار آدرس مرورگر اجازه دسترسی به دوربین را بدهید.';
+                } else if (err.name === 'NotFoundError') {
+                    friendlyMsg = 'هیچ دوربینی روی این دستگاه پیدا نشد.';
+                } else if (err.message) {
+                    friendlyMsg = err.message;
+                }
+
+                errorMessage.textContent = friendlyMsg;
+                errorBox.classList.remove('hidden');
+            }
+        }
+
+        // رویدادهای دکمه‌ها
+        startCameraBtn.addEventListener('click', startCameraAndModel);
+
+        document.getElementById('skipQuestionBtn').addEventListener('click', () => {
+            if (!gameState.isCelebrating) {
+                generateNewQuestion();
+            }
+        });
+
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        soundToggleBtn.addEventListener('click', () => {
+            sounds.enabled = !sounds.enabled;
+            soundToggleBtn.textContent = sounds.enabled ? '🔊' : '🔇';
+        });
+
+        // دکمه دانلود مستقیم فایل HTML بازی
+        document.getElementById('downloadHtmlBtn').addEventListener('click', () => {
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'bazi-riazi-angoshti.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+
+        // تولید سوال اولیه هنگام بارگذاری صفحه
+        window.addEventListener('load', () => {
+            generateNewQuestion();
+        });
+    </script>
+</body>
+</html>
